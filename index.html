@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Yeni Yılda Mutluluklar Rana</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #d9e2ea;
+    overflow: hidden;
+  }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  svg {
+    height: 100vh;
+    max-width: 100vw;
+    aspect-ratio: 9 / 16;
+    display: block;
+  }
+  .small {
+    font-family: 'DM Sans', Arial, sans-serif;
+    font-size: 40px;
+    letter-spacing: 1px;
+    fill: #23332a;
+  }
+  .name {
+    font-family: 'DM Serif Display', Georgia, serif;
+    font-style: italic;
+    font-size: 170px;
+    fill: #b3261e;
+  }
+  .year {
+    font-family: 'DM Sans', Arial, sans-serif;
+    font-size: 30px;
+    letter-spacing: 12px;
+    fill: #5d6a74;
+  }
+  #replay {
+    position: fixed;
+    bottom: 4vh;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(255, 255, 255, .7);
+    border: 1px solid #23332a;
+    color: #23332a;
+    font-family: 'DM Sans', Arial, sans-serif;
+    font-size: 14px;
+    padding: 8px 18px;
+    border-radius: 999px;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .8s ease;
+  }
+  #replay.show { opacity: 1; pointer-events: auto; }
+  #replay:hover { background: #23332a; color: #ffffff; }
+</style>
+</head>
+<body>
+
+<svg id="stage" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b9c8d5"/>
+      <stop offset="0.55" stop-color="#dfe6ec"/>
+      <stop offset="1" stop-color="#eef2f5"/>
+    </linearGradient>
+  </defs>
+  <rect width="1080" height="1920" fill="url(#sky)"/>
+
+  <g id="snowBack"></g>
+  <g id="wreath"></g>
+
+  <g id="msg" opacity="0">
+    <text class="small" x="540" y="800" text-anchor="middle">Yeni yılda</text>
+    <text class="small" x="540" y="850" text-anchor="middle">mutluluklar</text>
+    <text class="name" x="540" y="1000" text-anchor="middle">Rana</text>
+  </g>
+
+  <g id="footer" opacity="0">
+    <line x1="470" y1="1560" x2="610" y2="1560" stroke="#a9b5bf" stroke-width="2"/>
+    <text class="year" x="546" y="1620" text-anchor="middle">2027</text>
+  </g>
+
+  <path d="M0 1790 C 180 1750, 320 1800, 520 1772 C 720 1745, 880 1800, 1080 1765 L1080 1920 L0 1920 Z" fill="#ffffff"/>
+  <path d="M0 1790 C 180 1750, 320 1800, 520 1772 C 720 1745, 880 1800, 1080 1765" fill="none" stroke="#c9d3dc" stroke-width="3"/>
+
+  <g id="snowFront"></g>
+</svg>
+
+<button id="replay">↻ tekrar oynat</button>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const CX = 540, CY = 900;
+const R_CLOSED = 30;
+const R_OPEN = 240;
+const N = 14;
+const TWIST = 12;
+const OPEN_AT = 3.8, OPEN_DUR = 1.5;
+const MSG_AT = OPEN_AT + 1.1, FOOT_AT = OPEN_AT + 1.8, BTN_AT = OPEN_AT + 3;
+const PILE_AT = 1.5, PILE_DUR = 9;
+
+const GREENS = ['#1f3b2b', '#27472f', '#2e5236'];
+const LEAF = 'M0 0 C12 -8 14 -34 0 -58 C-14 -34 -12 -8 0 0 Z';
+
+const wreath = document.getElementById('wreath');
+const msg = document.getElementById('msg');
+const footer = document.getElementById('footer');
+const replay = document.getElementById('replay');
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const easeOut = x => 1 - Math.pow(1 - x, 3);
+const easeInOut = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const spring = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.exp(-6 * x) * Math.cos(9 * x);
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+let stems = [], movers = [], leaves = [], berries = [], caps = [], start = 0;
+
+function build() {
+  wreath.innerHTML = '';
+  stems = []; movers = []; leaves = []; berries = []; caps = [];
+
+  for (let i = 0; i < N; i++) {
+    const angle = (i / N) * 360 + rand(-4, 4);
+    const L = (i % 2 ? 190 : 230) * rand(0.95, 1.05);
+    const bend = rand(-20, 20);
+    const delay = i * 0.07;
+
+    const outer = el('g', { transform: `translate(${CX} ${CY}) rotate(${angle})` }, wreath);
+    const mover = el('g', {}, outer);
+    movers.push(mover);
+
+    const stem = el('path', {
+      d: `M0 0 Q ${bend} ${-L / 2} 0 ${-L}`,
+      fill: 'none', stroke: '#4d5a36', 'stroke-width': 4, 'stroke-linecap': 'round',
+      'stroke-dasharray': L * 1.05, 'stroke-dashoffset': L * 1.05
+    }, mover);
+    stems.push({ node: stem, len: L * 1.05, delay });
+
+    const spots = [0.28, 0.42, 0.56, 0.7, 0.84, 1];
+    spots.forEach((u, k) => {
+      const last = u === 1;
+      const side = k % 2 ? 1 : -1;
+      const x = 2 * (1 - u) * u * bend;
+      const y = -L * u;
+      const rot = last ? rand(-6, 6) : side * rand(42, 55);
+      const sc = last ? 0.85 : 1.15 - u * 0.35;
+
+      const pos = el('g', { transform: `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${rot.toFixed(1)}) scale(${sc.toFixed(2)})` }, mover);
+      const grow = el('g', { transform: 'scale(0)' }, pos);
+      el('path', { d: LEAF, fill: GREENS[Math.floor(Math.random() * GREENS.length)] }, grow);
+      el('path', { d: 'M0 -4 L0 -52', stroke: '#5f7a5c', 'stroke-width': 1.6, 'stroke-linecap': 'round' }, grow);
+      leaves.push({ node: grow, delay: delay + 0.25 + u * 1.3 });
+
+      const A = (angle + rot + TWIST) * Math.PI / 180;
+      const upX = -Math.sin(A), upY = -Math.cos(A);
+      const sx = upX >= 0 ? 1 : -1;
+      const amount = 0.35 + 0.65 * Math.abs(upX);
+      const cap = el('ellipse', {
+        cx: sx * 7, cy: upY > 0 ? -24 : -32, rx: 0, ry: 0,
+        transform: `rotate(${sx * 12} ${sx * 7} -30)`,
+        fill: '#ffffff', stroke: '#d2dbe3', 'stroke-width': 1
+      }, grow);
+      caps.push({ node: cap, amount, delay: rand(0, 3) });
+
+      if (Math.random() < 0.45) {
+        const b = el('g', { transform: 'translate(0 -27) scale(0)' }, grow);
+        el('circle', { cx: 0, cy: 0, r: 10, fill: '#b3261e' }, b);
+        berries.push({ node: b, delay: 2.5 + Math.random() * 0.9 });
+      }
+    });
+  }
+}
+
+function frame(now) {
+  const t = (now - start) / 1000;
+
+  stems.forEach(s => {
+    const p = easeOut(clamp01((t - s.delay) / 1.6));
+    s.node.setAttribute('stroke-dashoffset', (s.len * (1 - p)).toFixed(2));
+  });
+
+  leaves.forEach(l => {
+    const p = spring(clamp01((t - l.delay) / 0.8));
+    l.node.setAttribute('transform', `scale(${p.toFixed(3)})`);
+  });
+
+  berries.forEach(b => {
+    const p = spring(clamp01((t - b.delay) / 0.6));
+    b.node.setAttribute('transform', `translate(0 -27) scale(${p.toFixed(3)})`);
+  });
+
+  caps.forEach(c => {
+    const p = easeOut(clamp01((t - PILE_AT - c.delay) / PILE_DUR)) * c.amount;
+    c.node.setAttribute('rx', (6 * p).toFixed(2));
+    c.node.setAttribute('ry', (22 * p).toFixed(2));
+  });
+
+  const o = easeInOut(clamp01((t - OPEN_AT) / OPEN_DUR));
+  const r = R_CLOSED + (R_OPEN - R_CLOSED) * o;
+  movers.forEach(m => m.setAttribute('transform', `translate(0 ${-r.toFixed(2)})`));
+  wreath.setAttribute('transform', `rotate(${(TWIST * o).toFixed(2)} ${CX} ${CY})`);
+
+  const m = easeOut(clamp01((t - MSG_AT) / 1.0));
+  msg.setAttribute('opacity', m.toFixed(3));
+  msg.setAttribute('transform', `translate(0 ${(20 * (1 - m)).toFixed(2)})`);
+  footer.setAttribute('opacity', easeOut(clamp01((t - FOOT_AT) / 1.0)).toFixed(3));
+
+  if (t > BTN_AT) replay.classList.add('show');
+
+  if (t < PILE_AT + PILE_DUR + 4) requestAnimationFrame(frame);
+}
+
+function play() {
+  replay.classList.remove('show');
+  build();
+  start = performance.now();
+  requestAnimationFrame(frame);
+}
+
+const flakes = [];
+function makeFlake(front) {
+  const g = document.getElementById(front ? 'snowFront' : 'snowBack');
+  const r = front ? rand(5, 10) : rand(2.5, 5.5);
+  const c = el('circle', {
+    r, fill: '#ffffff',
+    opacity: front ? rand(0.85, 1) : rand(0.55, 0.85)
+  }, g);
+  const f = { c, front, ph: rand(0, 6.28), wob: rand(6, 18) };
+  respawn(f, true);
+  return f;
+}
+function respawn(f, anywhere) {
+  f.vy = f.front ? rand(3.6, 5.2) : rand(1.8, 3.0);
+  f.vx = f.vy * rand(0.55, 0.8);
+  if (anywhere) {
+    f.x = rand(-700, 1080);
+    f.y = rand(-100, 1920);
+  } else if (Math.random() < 0.55) {
+    f.x = rand(-700, 1080);
+    f.y = rand(-60, -10);
+  } else {
+    f.x = rand(-60, -10);
+    f.y = rand(-60, 1500);
+  }
+}
+for (let i = 0; i < 260; i++) flakes.push(makeFlake(false));
+for (let i = 0; i < 80; i++) flakes.push(makeFlake(true));
+
+let last = performance.now();
+function snow(now) {
+  const dt = Math.min(50, now - last) / 16.7;
+  last = now;
+  const t = now / 1000;
+  flakes.forEach(f => {
+    f.x += f.vx * dt;
+    f.y += f.vy * dt;
+    if (f.y > 1940 || f.x > 1110) respawn(f, false);
+    const x = f.x + Math.sin(t * 1.6 + f.ph) * f.wob;
+    f.c.setAttribute('cx', x.toFixed(1));
+    f.c.setAttribute('cy', f.y.toFixed(1));
+  });
+  requestAnimationFrame(snow);
+}
+requestAnimationFrame(snow);
+
+replay.addEventListener('click', play);
+play();
+</script>
+</body>
+</html>
